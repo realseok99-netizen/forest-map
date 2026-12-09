@@ -3,12 +3,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 빌드 서버 종류
+        default: macos-15-intel
 concurrency:
   group: ios
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ github.event.inputs.runner || 'macos-15-intel' }}
     permissions:
       contents: write
     steps:
@@ -16,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Xcode 버전
+        run: xcodebuild -version && ls /Applications | grep -i xcode
       - name: 의존성 설치
         run: npm ci
       - name: 웹 파일 준비
