@@ -12,320 +12,129 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="lib/leaflet.css">
-<style>
-:root{--g:#14321f;--g2:#1f4a2e;--ac:#2b7fff;--ink:#16201a;--card:#fff;--line:#dfe5e0}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;color:var(--ink);background:#0d1a12}
-#map{position:fixed;inset:0}
-.top{position:fixed;left:0;right:0;top:0;z-index:1000;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:linear-gradient(#14321fee,#14321f00);pointer-events:none}
-.top h1{margin:0;font-size:17px;color:#fff;font-weight:700;flex:1;text-shadow:0 1px 3px #0008}
-.top>*{pointer-events:auto}
-.btn{appearance:none;border:0;border-radius:12px;background:var(--card);color:var(--ink);font:600 15px/1 inherit;min-height:44px;padding:0 14px;box-shadow:0 2px 8px #0003;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
-.btn.pri{background:#fff;color:var(--g)}
-.btn:active{transform:scale(.96)}
-.fab{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:1000;display:flex;flex-direction:column;gap:10px}
-.fab .btn{width:48px;height:48px;padding:0;border-radius:14px}
-.fab .btn.on{background:var(--ac);color:#fff}
-.fab svg{width:24px;height:24px}
-.info{position:fixed;left:12px;right:72px;bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:1000;background:#14321fe8;color:#fff;border-radius:14px;padding:10px 14px;font-size:13px;box-shadow:0 2px 10px #0004;backdrop-filter:blur(6px)}
-.info b{font-size:15px}
-.info .sub{opacity:.8;font-variant-numeric:tabular-nums}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -4px 20px #0004;max-height:70vh;overflow:auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 16px);transform:translateY(105%);transition:transform .25s}
-.sheet.open{transform:none}
-.sheet h2{font-size:17px;margin:4px 0 10px;display:flex;justify-content:space-between;align-items:center}
-.file{border-top:1px solid var(--line);padding:10px 0}
-.file-h{display:flex;align-items:center;gap:8px;font-weight:700}
-.file-h span{flex:1;overflow-wrap:anywhere}
-.lay{display:flex;align-items:center;gap:10px;min-height:44px}
-.lay input[type=checkbox]{width:22px;height:22px;accent-color:var(--g2)}
-.lay input[type=color]{width:34px;height:30px;border:0;padding:0;background:none}
-.lay .nm{flex:1;overflow-wrap:anywhere}
-.lay .ct{color:#778;font-size:12px}
-.x{background:#f1f3f2;box-shadow:none;min-height:36px;font-size:13px}
-.empty{color:#556;font-size:14px}
-.dlg{position:fixed;inset:0;z-index:1200;background:#0006;display:none;align-items:center;justify-content:center;padding:20px}
-.dlg.open{display:flex}
-.dlg>div{background:#fff;border-radius:16px;padding:18px;width:min(360px,100%)}
-.dlg input{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0 14px}
-.dlg .row{display:flex;gap:8px;justify-content:flex-end}
-.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);z-index:1300;background:#000c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;display:none;max-width:90vw;text-align:center}
-.me{position:relative;width:22px;height:22px}
-.me .dot{position:absolute;inset:3px;border-radius:50%;background:var(--ac);border:3px solid #fff;box-shadow:0 0 6px #0006}
-.me .cone{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:0 0}
-.me .cone:before{content:"";position:absolute;left:-18px;top:-46px;width:36px;height:46px;background:linear-gradient(to top,#2b7fffcc,#2b7fff00);clip-path:polygon(50% 100%,0 0,100% 0)}
-.leaflet-popup-content{font-size:14px}
-.leaflet-top.leaflet-left{top:calc(env(safe-area-inset-top) + 60px)}
-</style>
+<link rel="stylesheet" href="app.css?v=2">
 </head>
 <body>
 <div id="map"></div>
+<div class="cross" id="cross"></div>
+
 <div class="top">
   <h1>산림 지도</h1>
-  <button class="btn pri" id="bOpen">KML 열기</button>
+  <button class="btn" id="bOpen">KML 열기</button>
   <button class="btn" id="bLayers">레이어</button>
+  <button class="btn" id="bMenu" aria-label="메뉴" style="width:44px;padding:0"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
   <input type="file" id="fi" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/xml,text/xml,*/*" multiple hidden>
+  <input type="file" id="fPhoto" accept="image/*" capture="environment" hidden>
 </div>
+
 <div class="fab">
-  <button class="btn" id="bFit" title="도면 전체 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-  <button class="btn" id="bBase" title="지도 종류">위성</button>
-  <button class="btn" id="bCompass" title="방향 표시"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 5l3 8h-6z" fill="currentColor"/></svg></button>
-  <button class="btn" id="bMe" title="내 위치"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="btn" id="bFit" aria-label="도면 전체 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="btn" id="bBase" aria-label="지도 종류">위성</button>
+  <button class="btn" id="bCompass" aria-label="방향 표시"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 5l3 8h-6z" fill="currentColor"/></svg></button>
+  <button class="btn" id="bMe" aria-label="내 위치"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
 </div>
+
 <div class="info" id="info"><b>위치 확인 중…</b><div class="sub">위치 권한을 허용해 주세요.</div></div>
+
+<!-- 작업 패널 -->
+<div class="panel" id="pPoint">
+  <div class="ttl">지점 추가 <button class="btn soft sm" data-close>취소</button></div>
+  <div class="sub" style="opacity:.7;margin-top:4px">지도를 움직여 가운데 + 를 맞추거나, 내 위치에 바로 찍으세요.</div>
+  <div class="row"><button class="btn soft" id="ptCenter">가운데(+)에 추가</button><button class="btn dark" id="ptMe">내 위치에 추가</button></div>
+</div>
+
+<div class="panel" id="pTrack">
+  <div class="ttl"><span>● 경로 기록 중</span><span class="ct" id="trkTime">0:00</span></div>
+  <div class="big" id="trkDist">0 m</div>
+  <div class="sub" style="opacity:.7" id="trkNote">화면을 켜 둔 상태에서 기록돼요.</div>
+  <div class="row"><button class="btn soft" id="trkHide">숨기기</button><button class="btn red" id="trkStop">기록 끝내기</button></div>
+</div>
+
+<div class="panel" id="pMeasure">
+  <div class="ttl"><div class="seg" id="msMode"><button data-m="line" class="on">거리</button><button data-m="area">면적</button></div><button class="btn soft sm" data-close>닫기</button></div>
+  <div class="big" id="msOut" style="margin-top:8px">지도를 눌러 점을 찍으세요</div>
+  <div class="sub" style="opacity:.7" id="msSub">점 0개</div>
+  <div class="row">
+    <button class="btn soft" id="msUndo">되돌리기</button>
+    <button class="btn soft" id="msMe">내 위치 점</button>
+    <button class="btn dark" id="msSave">저장</button>
+  </div>
+</div>
+
+<!-- 하단 도구 -->
+<nav class="tools">
+  <button class="tool" id="tPoint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>지점</button>
+  <button class="tool" id="tPhoto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>사진</button>
+  <button class="tool" id="tTrack"><span class="pulse"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 19c3-1 3-6 7-7s4-6 7-7"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg><span id="tTrackL">경로 기록</span></button>
+  <button class="tool" id="tMeasure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg>측정</button>
+  <button class="tool" id="tList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>기록 목록</button>
+</nav>
+
+<!-- 레이어 시트 -->
 <div class="sheet" id="sheet">
-  <h2>도면 레이어 <button class="btn x" id="bClose">닫기</button></h2>
+  <h2>도면 레이어 <button class="btn soft sm" data-close>닫기</button></h2>
   <div id="files"></div>
 </div>
+
+<!-- 기록 목록 시트 -->
+<div class="sheet" id="list">
+  <h2>내 기록 <button class="btn soft sm" data-close>닫기</button></h2>
+  <div class="exp">
+    <button class="btn dark" id="expKmz">KMZ 내보내기<span style="font-size:11px;font-weight:400">사진 포함</span></button>
+    <button class="btn soft" id="expKml">KML 내보내기<span style="font-size:11px;font-weight:400">사진 제외</span></button>
+  </div>
+  <div class="filters" id="filters"></div>
+  <div id="items"></div>
+</div>
+
+<!-- 메뉴 시트 -->
+<div class="sheet" id="menu">
+  <h2>메뉴 <button class="btn soft sm" data-close>닫기</button></h2>
+  <div class="mgrid">
+    <button class="btn soft" id="mFind">좌표로 위치 찾기</button>
+    <button class="btn soft" id="mOffline">지도 받아두기</button>
+  </div>
+  <div id="offBox" class="box" hidden>
+    <b>현재 화면의 지도를 휴대폰에 저장</b>
+    <div class="sub2">인터넷이 안 되는 곳에서도 저장한 지도는 보여요. 지금 보이는 지도 종류(<span id="offBase"></span>)를 저장해요.</div>
+    <label>얼마나 자세히 <select id="offZoom"></select></label>
+    <div class="sub2" id="offEst"></div>
+    <div class="prog" id="offProg" hidden><div id="offBar"></div></div>
+    <div class="row2"><button class="btn dark" id="offGo">받기</button><button class="btn soft" id="offClear">받아둔 지도 지우기</button></div>
+  </div>
+  <div id="findBox" class="box" hidden>
+    <b>좌표 입력</b>
+    <div class="sub2">위도, 경도 (예: 36.3852, 127.4864) 또는 EPSG:5186 X, Y (예: 243695, 420875)</div>
+    <input id="findIn" type="text" inputmode="decimal" placeholder="36.3852, 127.4864">
+    <div class="row2"><button class="btn dark" id="findGo">지도에 표시</button></div>
+  </div>
+  <div class="box">
+    <b>사용 안내</b>
+    <ul class="help">
+      <li>Safari 공유 버튼 → <b>홈 화면에 추가</b>로 설치하면 앱처럼 열리고 기록이 안전하게 보관돼요.</li>
+      <li>기록은 이 휴대폰 안에만 저장돼요. 중요한 기록은 <b>기록 목록 → 내보내기</b>로 자주 백업하세요.</li>
+      <li>경로 기록은 화면이 켜져 있을 때만 돼요. 앱이 화면 꺼짐을 막아줘요.</li>
+    </ul>
+    <div class="sub2" id="storeInfo"></div>
+  </div>
+</div>
+
+<!-- 편집 대화상자 -->
 <div class="dlg" id="dlg"><div>
-  <b>레이어 이름 바꾸기</b>
-  <input id="dlgIn" type="text">
-  <div class="row"><button class="btn x" id="dlgNo">취소</button><button class="btn" id="dlgOk" style="background:var(--g);color:#fff">저장</button></div>
+  <b id="dlgT">기록 저장</b>
+  <img id="dlgImg" alt="" hidden>
+  <label for="dlgName">이름</label><input id="dlgName" type="text">
+  <div id="dlgKindWrap"><label>종류</label><div class="kinds" id="dlgKinds"></div></div>
+  <label for="dlgMemo">메모</label><textarea id="dlgMemo" placeholder="예: 흉고직경 24cm, 3본"></textarea>
+  <div class="sub" id="dlgInfo" style="color:#667;margin-top:8px;font-size:12px"></div>
+  <div class="row"><button class="btn soft" id="dlgNo">취소</button><button class="btn dark" id="dlgOk">저장</button></div>
 </div></div>
+
+<div class="viewer" id="viewer"><img id="viewImg" alt="사진"><button class="btn" id="viewClose">닫기</button></div>
 <div class="toast" id="toast"></div>
 
 <script src="lib/leaflet.js"></script>
 <script src="lib/jszip.min.js"></script>
-<script>
-{
-const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const toast=(m,ms=2500)=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',ms)};
-const PAL=['#ff3b30','#ffcc00','#34c759','#00c7ff','#ff2d92','#ff9500','#af52de','#ffffff','#5ac8fa','#a2845e'];
-
-/* ---------- 지도 ---------- */
-const map=L.map('map',{zoomControl:false,preferCanvas:true,attributionControl:true}).setView([36.385,127.487],14);
-const bases={
-  '위성':L.layerGroup([
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}),
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19})
-  ]),
-  '일반':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'}),
-  '지형':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:17,attribution:'© OpenTopoMap'})
-};
-const baseNames=Object.keys(bases);
-let baseIdx=+(localStorage.getItem('base')||0)%baseNames.length;
-const setBase=i=>{baseNames.forEach(n=>map.removeLayer(bases[n]));baseIdx=i;bases[baseNames[i]].addTo(map);$('bBase').textContent=baseNames[i];localStorage.setItem('base',i)};
-setBase(baseIdx);
-$('bBase').onclick=()=>setBase((baseIdx+1)%baseNames.length);
-L.control.scale({imperial:false,position:'topleft'}).addTo(map);
-
-/* ---------- 깨진 한글 복구 (UTF-8을 CP949로 잘못 읽은 경우) ---------- */
-let rev=null;
-function buildRev(){
-  rev=new Map();
-  let dec;try{dec=new TextDecoder('euc-kr')}catch(e){return}
-  for(let a=0x81;a<=0xFE;a++)for(let b=0x41;b<=0xFE;b++){
-    const c=dec.decode(Uint8Array.of(a,b));
-    if(c.length===1&&c!=='�'&&!rev.has(c))rev.set(c,[a,b]);
-  }
-  if(!rev.has('궗')){ // 브라우저가 CP949 확장 영역을 모를 때: 확장 한글은 유니코드 순서대로 배치됨
-    const pos=[];
-    for(let a=0x81;a<=0xC6;a++){
-      const tr=[];for(let b=0x41;b<=0x5A;b++)tr.push(b);for(let b=0x61;b<=0x7A;b++)tr.push(b);for(let b=0x81;b<=(a<=0xA0?0xFE:0xA0);b++)tr.push(b);
-      for(const b of tr){if(a===0xC6&&b>0x52)break;pos.push([a,b])}
-    }
-    let i=0;
-    for(let u=0xAC00;u<=0xD7A3&&i<pos.length;u++){const ch=String.fromCharCode(u);if(!rev.has(ch))rev.set(ch,pos[i++])}
-  }
-}
-const DICT=['미감염목','작업로개설','사업구역','단목벌채','피해고사목','감염목','고사목','작업로','벌채','훈증','파쇄','임도','경계','구역','대상지','제외지'];
-function fixName(s){
-  if(!s||!/[^\x00-\x7f]/.test(s))return s;
-  if(!rev)buildRev();
-  if(!rev||!rev.size)return s;
-  const bytes=[];
-  for(const ch of s){const cp=ch.codePointAt(0);if(cp<0x80)bytes.push(cp);else{const b=rev.get(ch);if(b)bytes.push(...b);else bytes.push(0xFF)}}
-  let r=new TextDecoder('utf-8').decode(Uint8Array.from(bytes));
-  const han=(r.match(/[가-힣]/g)||[]).length;
-  if(han<2)return s;            // 깨진 게 아니면 원래 이름 유지
-  for(const w of DICT){
-    const re=new RegExp([...w].map(c=>`(?:${c}|\\uFFFD{1,3})`).join(''),'g');
-    r=r.replace(re,m=>{let lit=0;for(const c of w)if(m.includes(c))lit++;return lit>=Math.min(2,w.length)?w:m});
-  }
-  r=r.replace(/(\d+)�+(?=$|\W)/g,'$1주').replace(/�+/g,'?');
-  return r;
-}
-
-/* ---------- KML 읽기 ---------- */
-function coordsOf(el){
-  return el.textContent.trim().split(/\s+/).map(t=>t.split(',').map(Number)).filter(p=>p.length>=2&&isFinite(p[0])&&isFinite(p[1])).map(p=>[p[1],p[0]]);
-}
-function parseKML(text){
-  const xml=new DOMParser().parseFromString(text,'application/xml');
-  if(xml.getElementsByTagName('parsererror').length)throw new Error('KML 형식이 아닙니다');
-  const out=[];
-  for(const pm of xml.getElementsByTagName('Placemark')){
-    let layer='';
-    for(const sd of pm.getElementsByTagName('SimpleData'))if(sd.getAttribute('name')==='Layer'){layer=sd.textContent;break}
-    for(const d of pm.getElementsByTagName('Data'))if(!layer&&/layer|레이어/i.test(d.getAttribute('name')||''))layer=d.textContent.trim();
-    if(!layer){let f=pm.parentNode;while(f&&f.nodeName!=='Folder'&&f.nodeName!=='Document')f=f.parentNode;
-      const n=f&&[...f.children].find(c=>c.nodeName==='name');layer=n?n.textContent:'기본'}
-    const nm=[...pm.children].find(c=>c.nodeName==='name');
-    const g=[];
-    for(const ls of pm.getElementsByTagName('LineString')){const c=ls.getElementsByTagName('coordinates')[0];if(c)g.push({t:'l',c:coordsOf(c)})}
-    for(const lr of pm.getElementsByTagName('Polygon')){const rings=[...lr.getElementsByTagName('LinearRing')].map(r=>coordsOf(r.getElementsByTagName('coordinates')[0]));if(rings.length)g.push({t:'p',c:rings})}
-    for(const pt of pm.getElementsByTagName('Point')){const c=pt.getElementsByTagName('coordinates')[0];if(c){const p=coordsOf(c)[0];if(p)g.push({t:'m',c:p})}}
-    if(g.length)out.push({layer,name:nm?nm.textContent:'',g});
-  }
-  return out;
-}
-
-/* ---------- 저장 (IndexedDB) ---------- */
-const DB=new Promise((ok,no)=>{const r=indexedDB.open('forest',1);r.onupgradeneeded=()=>r.result.createObjectStore('files',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-const tx=async(mode,fn)=>{const db=await DB;return new Promise((ok,no)=>{const t=db.transaction('files',mode);const s=t.objectStore('files');const r=fn(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)})};
-const dbAll=()=>tx('readonly',s=>s.getAll());
-const dbPut=f=>tx('readwrite',s=>s.put(f));
-const dbDel=id=>tx('readwrite',s=>s.delete(id));
-
-/* ---------- 레이어 그리기 ---------- */
-const files=new Map(); // id -> {id,name,layers:Map(key->{key,label,color,on,count,group})}
-let settings={};try{settings=JSON.parse(localStorage.getItem('layerSet')||'{}')}catch(e){}
-const saveSet=()=>{try{localStorage.setItem('layerSet',JSON.stringify(settings))}catch(e){}};
-
-function addFile(rec,fit){
-  let feats;try{feats=parseKML(rec.text)}catch(e){toast(rec.name+': '+e.message);return}
-  const layers=new Map();let i=0;
-  for(const f of feats){
-    if(!layers.has(f.layer)){
-      const key=rec.id+'|'+f.layer, st=settings[key]||{};
-      layers.set(f.layer,{key,raw:f.layer,label:st.label||fixName(f.layer)||'(이름 없음)',color:st.color||PAL[i++%PAL.length],on:st.on!==false,count:0,group:L.featureGroup()});
-    }
-    const ly=layers.get(f.layer);ly.count++;
-    const pop=()=>`<b>${esc(ly.label)}</b>${f.name?'<br>'+esc(f.name):''}<br><span style="color:#667">${esc(rec.name)}</span>`;
-    for(const g of f.g){
-      let o;
-      if(g.t==='l')o=L.polyline(g.c,{color:ly.color,weight:3});
-      else if(g.t==='p')o=L.polygon(g.c,{color:ly.color,weight:3,fillOpacity:.12});
-      else o=L.circleMarker(g.c,{radius:6,color:'#fff',weight:2,fillColor:ly.color,fillOpacity:1});
-      o.bindPopup(pop);ly.group.addLayer(o);
-    }
-  }
-  for(const ly of layers.values())if(ly.on)ly.group.addTo(map);
-  files.set(rec.id,{id:rec.id,name:rec.name,layers});
-  renderSheet();
-  if(fit)fitAll();
-}
-function fitAll(){
-  const b=L.latLngBounds([]);
-  for(const f of files.values())for(const ly of f.layers.values())if(ly.on&&ly.group.getLayers().length)b.extend(ly.group.getBounds());
-  if(b.isValid())map.fitBounds(b,{padding:[30,30]});else toast('표시할 도면이 없어요. KML 열기를 눌러주세요.');
-}
-function restyle(ly){ly.group.eachLayer(o=>o instanceof L.CircleMarker?o.setStyle({fillColor:ly.color}):o.setStyle({color:ly.color}))}
-function store(ly){settings[ly.key]={label:ly.label,color:ly.color,on:ly.on};saveSet()}
-
-function renderSheet(){
-  const el=$('files');
-  if(!files.size){el.innerHTML='<p class="empty">아직 불러온 도면이 없어요. 위의 <b>KML 열기</b>를 눌러 파일을 선택하세요.</p>';return}
-  el.innerHTML=[...files.values()].map(f=>`<div class="file" data-f="${esc(f.id)}">
-    <div class="file-h"><span>${esc(f.name)}</span><button class="btn x" data-del>삭제</button></div>
-    ${[...f.layers.values()].map(ly=>`<div class="lay" data-k="${esc(ly.key)}">
-      <input type="checkbox" ${ly.on?'checked':''} aria-label="보이기">
-      <input type="color" value="${esc(ly.color)}" aria-label="색">
-      <span class="nm">${esc(ly.label)} <span class="ct">${ly.count}개</span></span>
-      <button class="btn x" data-ren>이름</button></div>`).join('')}
-  </div>`).join('');
-}
-const findLy=el=>{const f=files.get(el.closest('[data-f]').dataset.f);const k=el.closest('[data-k]')?.dataset.k;return {f,ly:k&&[...f.layers.values()].find(l=>l.key===k)}};
-$('files').addEventListener('change',e=>{
-  const {ly}=findLy(e.target);if(!ly)return;
-  if(e.target.type==='checkbox'){ly.on=e.target.checked;ly.on?ly.group.addTo(map):map.removeLayer(ly.group)}
-  if(e.target.type==='color'){ly.color=e.target.value;restyle(ly)}
-  store(ly);
-});
-let renTarget=null;
-$('files').addEventListener('click',async e=>{
-  const b=e.target.closest('button');if(!b)return;
-  const {f,ly}=findLy(b);
-  if(b.hasAttribute('data-ren')){renTarget=ly;$('dlgIn').value=ly.label;$('dlg').classList.add('open');setTimeout(()=>$('dlgIn').focus(),50)}
-  if(b.hasAttribute('data-del')){
-    if(b.dataset.sure){for(const l of f.layers.values())map.removeLayer(l.group);files.delete(f.id);await dbDel(f.id);renderSheet();toast('삭제했어요')}
-    else{b.dataset.sure=1;b.textContent='한 번 더 누르면 삭제';b.style.background='#ffd9d6';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='삭제';b.style.background=''}},3000)}
-  }
-});
-$('dlgNo').onclick=()=>$('dlg').classList.remove('open');
-$('dlgOk').onclick=()=>{const v=$('dlgIn').value.trim();if(v&&renTarget){renTarget.label=v;store(renTarget);renderSheet()}$('dlg').classList.remove('open')};
-$('bLayers').onclick=()=>$('sheet').classList.toggle('open');
-$('bClose').onclick=()=>$('sheet').classList.remove('open');
-$('bFit').onclick=fitAll;
-
-/* ---------- 파일 열기 ---------- */
-$('bOpen').onclick=()=>$('fi').click();
-$('fi').onchange=async e=>{
-  for(const file of e.target.files){
-    try{
-      let text;
-      if(/\.kmz$/i.test(file.name)){
-        const zip=await JSZip.loadAsync(file);const k=Object.values(zip.files).find(z=>/\.kml$/i.test(z.name));
-        if(!k)throw new Error('KMZ 안에 KML이 없어요');text=await k.async('string');
-      }else text=await file.text();
-      const rec={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),name:file.name,text,added:Date.now()};
-      await dbPut(rec).catch(()=>toast('저장 공간이 부족해 다음에는 다시 열어야 해요'));
-      addFile(rec,true);
-      toast(file.name+' 불러옴');
-    }catch(err){toast(file.name+': '+err.message,4000)}
-  }
-  e.target.value='';
-};
-dbAll().then(list=>{list.sort((a,b)=>a.added-b.added).forEach(r=>addFile(r,false));if(list.length)fitAll();else renderSheet()}).catch(()=>renderSheet());
-
-/* ---------- EPSG:5186 (중부원점 GRS80 TM) ---------- */
-function to5186(lat,lon){
-  const a=6378137,f=1/298.257222101,k0=1,lat0=38*Math.PI/180,lon0=127*Math.PI/180,FE=200000,FN=600000;
-  const e2=f*(2-f),ep2=e2/(1-e2),r=Math.PI/180,p=lat*r,l=lon*r;
-  const M=x=>a*((1-e2/4-3*e2**2/64-5*e2**3/256)*x-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*x)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*x)-(35*e2**3/3072)*Math.sin(6*x));
-  const N=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,C=ep2*Math.cos(p)**2,A=(l-lon0)*Math.cos(p);
-  const x=FE+k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T**2+72*C-58*ep2)*A**5/120);
-  const y=FN+k0*(M(p)-M(lat0)+N*Math.tan(p)*(A**2/2+(5-T+9*C+4*C**2)*A**4/24+(61-58*T+T**2+600*C-330*ep2)*A**6/720));
-  return [x,y];
-}
-
-/* ---------- 내 위치 ---------- */
-const meIcon=L.divIcon({className:'',html:'<div class="me"><div class="cone" id="cone" style="display:none"></div><div class="dot"></div></div>',iconSize:[22,22],iconAnchor:[11,11]});
-let me=null,acc=null,follow=true,last=null,heading=null;
-function onPos(p){
-  const {latitude:lat,longitude:lon,accuracy:ac}=p.coords;last=[lat,lon];
-  if(!me){me=L.marker(last,{icon:meIcon,interactive:false,zIndexOffset:1000}).addTo(map);acc=L.circle(last,{radius:ac,color:'#2b7fff',weight:1,fillOpacity:.1,interactive:false}).addTo(map);map.setView(last,Math.max(map.getZoom(),16))}
-  else{me.setLatLng(last);acc.setLatLng(last).setRadius(ac);if(follow)map.panTo(last,{animate:true})}
-  applyHeading();
-  const [x,y]=to5186(lat,lon);
-  $('info').innerHTML=`<b>내 위치</b> <span class="sub">오차 ±${Math.round(ac)}m</span><div class="sub">위도 ${lat.toFixed(6)}, 경도 ${lon.toFixed(6)}</div><div class="sub">EPSG:5186 X ${x.toFixed(1)} · Y ${y.toFixed(1)}</div>`;
-}
-function onErr(e){
-  const m=e.code===1?'위치 권한이 꺼져 있어요. 설정 > 개인정보 보호 > 위치 서비스 > Safari 웹 사이트를 "앱을 사용하는 동안"으로 바꿔주세요.':'위치를 찾는 중이에요. 하늘이 보이는 곳에서 잠시 기다려 주세요.';
-  $('info').innerHTML=`<b>위치를 못 찾았어요</b><div class="sub">${esc(m)}</div>`;
-}
-if('geolocation' in navigator)navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
-else onErr({code:0});
-const setFollow=v=>{follow=v;$('bMe').classList.toggle('on',v)};
-setFollow(true);
-map.on('dragstart',()=>setFollow(false));
-$('bMe').onclick=()=>{setFollow(true);if(last)map.setView(last,Math.max(map.getZoom(),17));else toast('아직 위치를 찾는 중이에요');keepAwake()};
-
-/* ---------- 방향(나침반) ---------- */
-function applyHeading(){const c=document.getElementById('cone');if(!c)return;if(heading==null){c.style.display='none';return}c.style.display='block';c.style.transform=`rotate(${heading}deg)`}
-function onOri(e){
-  let h=e.webkitCompassHeading;
-  if(h==null&&e.absolute&&e.alpha!=null)h=360-e.alpha;
-  if(h==null)return;
-  heading=(h+(screen.orientation?.angle||window.orientation||0))%360;applyHeading();
-}
-$('bCompass').onclick=async()=>{
-  try{
-    if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
-      const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){toast('방향 권한이 거부됐어요');return}
-    }
-    window.addEventListener('deviceorientation',onOri,true);
-    window.addEventListener('deviceorientationabsolute',onOri,true);
-    $('bCompass').classList.add('on');toast('휴대폰이 향한 방향을 파란 부채꼴로 보여줘요');
-  }catch(err){toast('이 기기에서는 방향을 쓸 수 없어요')}
-};
-
-/* ---------- 화면 꺼짐 방지 ---------- */
-let lock=null;
-async function keepAwake(){try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&follow)keepAwake()});
-document.addEventListener('click',keepAwake,{once:true});
-}
-</script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
