@@ -19,9 +19,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Xcode 버전
-        run: xcodebuild -version && ls /Applications | grep -i xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
       - name: 의존성 설치
         run: npm ci
       - name: 웹 파일 준비
