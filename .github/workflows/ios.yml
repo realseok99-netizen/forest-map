@@ -9,8 +9,8 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
-    env:
-      HAS_SIGNING: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,42 +37,32 @@ jobs:
           $B -c "Add :LSSupportsOpeningDocumentsInPlace bool true" $PL
           cp icon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
           npx cap sync ios
-      - name: 빌드 확인 (서명 없이, 시뮬레이터)
-        if: env.HAS_SIGNING != 'true'
+      - name: 앱 빌드 (서명 없이, 아이폰용)
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build | tail -30
-          test ${PIPESTATUS[0]} -eq 0
-      - name: 서명해서 TestFlight에 올리기
-        if: env.HAS_SIGNING == 'true'
-        env:
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          KEY=$RUNNER_TEMP/AuthKey.p8
-          printf '%s' "$ASC_KEY_P8" > $KEY
-          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/App.xcarchive archive \
-            $AUTH DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath $RUNNER_TEMP/dd \
             PRODUCT_BUNDLE_IDENTIFIER=com.realseok99.forestmap \
-            MARKETING_VERSION=1.0.0 CURRENT_PROJECT_VERSION=${{ github.run_number }} | tail -40
+            MARKETING_VERSION=1.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -30
           test ${PIPESTATUS[0]} -eq 0
-          cat > $RUNNER_TEMP/export.plist <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
-            <key>teamID</key><string>$TEAM_ID</string>
-            <key>signingStyle</key><string>automatic</string>
-            <key>manageAppVersionAndBuildNumber</key><false/>
-          </dict></plist>
-          PLIST
-          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive \
-            -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/out $AUTH | tail -40
-          test ${PIPESTATUS[0]} -eq 0
-          rm -f $KEY
+      - name: ipa 파일 만들기
+        run: |
+          APP=$(find $RUNNER_TEMP/dd/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "앱: $APP"
+          mkdir -p $RUNNER_TEMP/pkg/Payload
+          cp -R "$APP" $RUNNER_TEMP/pkg/Payload/
+          (cd $RUNNER_TEMP/pkg && zip -qry ../SanlimMap.ipa Payload)
+          ls -la $RUNNER_TEMP/SanlimMap.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SanlimMap-ipa
+          path: ${{ runner.temp }}/SanlimMap.ipa
+      - name: 다운로드 페이지(Release)에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create app-latest $RUNNER_TEMP/SanlimMap.ipa \
+            --title "산림지도 아이폰 앱 (빌드 ${{ github.run_number }})" \
+            --notes "PC의 Sideloadly로 무료 Apple ID 서명 후 설치하세요. 7일마다 다시 설치해야 합니다." --latest
