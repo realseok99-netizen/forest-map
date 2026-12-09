@@ -1,8 +1,11 @@
 /* 산림 지도 — KML 도면, 내 위치, 지점·사진·경로·측정 기록 */
-{
+(async()=>{
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=(m,ms=2500)=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',ms)};
+const CAP=window.Capacitor,NATIVE=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform());
+const plug=n=>NATIVE&&CAP.Plugins&&CAP.Plugins[n];
+if(NATIVE)document.documentElement.classList.add('native');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const PAL=['#ff3b30','#ffcc00','#34c759','#00c7ff','#ff2d92','#ff9500','#af52de','#ffffff','#5ac8fa','#a2845e'];
 const KINDS=[['감염목','#e53935'],['벌채목','#fb8c00'],['확인 필요','#f9c80e'],['시설·기타','#1e88e5'],['메모','#6d6d6d']];
@@ -63,23 +66,19 @@ const db={
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 
 /* ---------- 지도 ---------- */
-const map=L.map('map',{zoomControl:false,preferCanvas:true,tap:false}).setView([36.385,127.487],14);
-const bases={
-  '위성':L.layerGroup([
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}),
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19})]),
-  '일반':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'}),
-  '지형':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:17,attribution:'© OpenTopoMap'})
-};
-const baseNames=Object.keys(bases);
-let baseIdx=+(localStorage.getItem('base')||0)%baseNames.length;
-const setBase=i=>{baseNames.forEach(n=>map.removeLayer(bases[n]));baseIdx=i;bases[baseNames[i]].addTo(map);$('bBase').textContent=baseNames[i];localStorage.setItem('base',i)};
+const KEY=(localStorage.getItem('kakaoKey')||window.KAKAO_KEY||'').trim();
+const map=await MapKit.create($('map'),[36.385,127.487],14,KEY);
+document.body.classList.add('m-'+map.kind);
+const baseNames=map.baseNames;
+let baseIdx=+(localStorage.getItem('base-'+map.kind)||0)%baseNames.length;
+const setBase=i=>{baseIdx=i;map.setBase(baseNames[i]);$('bBase').textContent=baseNames[i];localStorage.setItem('base-'+map.kind,i)};
 setBase(baseIdx);
 $('bBase').onclick=()=>setBase((baseIdx+1)%baseNames.length);
-L.control.scale({imperial:false,position:'topleft'}).addTo(map);
+if(KEY&&map.kind!=='kakao')setTimeout(()=>toast('카카오맵을 불러오지 못해 예비 지도로 열었어요. 인터넷과 카카오 키 설정을 확인해 주세요.',5000),800);
 
 let mode=null; // null | 'point' | 'measure'
-const popupAt=(ll,html)=>L.popup({maxWidth:260}).setLatLng(ll).setContent(html).openOn(map);
+const popupAt=(ll,html)=>map.popup(ll,html);
+map.setClickHook(ll=>{if(mode==='measure'){msAdd(ll);return true}return !!mode});
 
 /* ---------- 깨진 한글 복구 (UTF-8을 CP949로 잘못 읽은 경우) ---------- */
 let rev=null;
@@ -147,29 +146,30 @@ function addFile(rec,fit){
   for(const f of feats){
     if(!layers.has(f.layer)){
       const key=rec.id+'|'+f.layer,st=settings[key]||{};
-      layers.set(f.layer,{key,label:st.label||fixName(f.layer)||'(이름 없음)',color:st.color||PAL[i++%PAL.length],on:st.on!==false,count:0,group:L.featureGroup()});
+      layers.set(f.layer,{key,label:st.label||fixName(f.layer)||'(이름 없음)',color:st.color||PAL[i++%PAL.length],on:st.on!==false,count:0,shapes:[]});
     }
     const ly=layers.get(f.layer);ly.count++;
     for(const g of f.g){
+      const show=ll=>popupAt(ll,`<div class="pop"><b>${esc(ly.label)}</b>${f.name?'<div>'+esc(f.name)+'</div>':''}<div class="s">${esc(rec.name)}</div></div>`);
       let o;
-      if(g.t==='l')o=L.polyline(g.c,{color:ly.color,weight:3});
-      else if(g.t==='p')o=L.polygon(g.c,{color:ly.color,weight:3,fillOpacity:.12});
-      else o=L.circleMarker(g.c,{radius:6,color:'#fff',weight:2,fillColor:ly.color,fillOpacity:1});
-      o.on('click',e=>{if(mode)return;L.DomEvent.stopPropagation(e);popupAt(e.latlng,`<div class="pop"><b>${esc(ly.label)}</b>${f.name?'<div>'+esc(f.name)+'</div>':''}<div class="s">${esc(rec.name)}</div></div>`)});
-      ly.group.addLayer(o);
+      if(g.t==='l')o=map.line(g.c,{color:ly.color,weight:3});
+      else if(g.t==='p')o=map.polygon(g.c,{color:ly.color,weight:3,fill:.12});
+      else{o=map.html(g.c,`<div class="kdot" style="background:${ly.color}"></div>`,{onClick:show});o.isDot=true}
+      if(!o.isDot)o.onClick(show);
+      ly.shapes.push(o);
     }
   }
-  for(const ly of layers.values())if(ly.on)ly.group.addTo(map);
+  for(const ly of layers.values())if(ly.on)ly.shapes.forEach(o=>o.show(true));
   files.set(rec.id,{id:rec.id,name:rec.name,layers});
   renderSheet();
   if(fit)fitAll();
 }
 function fitAll(){
-  const b=L.latLngBounds([]);
-  for(const f of files.values())for(const ly of f.layers.values())if(ly.on&&ly.group.getLayers().length)b.extend(ly.group.getBounds());
-  if(b.isValid()){setFollow(false);map.fitBounds(b,{padding:[30,30]})}else toast('표시할 도면이 없어요. KML 열기를 눌러주세요.');
+  const b=[];
+  for(const f of files.values())for(const ly of f.layers.values())if(ly.on)for(const o of ly.shapes)for(const p of o.bounds())b.push(p);
+  if(b.length){setFollow(false);map.fit(b,30)}else toast('표시할 도면이 없어요. KML 열기를 눌러주세요.');
 }
-const restyle=ly=>ly.group.eachLayer(o=>o instanceof L.CircleMarker?o.setStyle({fillColor:ly.color}):o.setStyle({color:ly.color}));
+const restyle=ly=>ly.shapes.forEach(o=>o.isDot?o.el.style.background=ly.color:o.style({color:ly.color}));
 const storeLy=ly=>{settings[ly.key]={label:ly.label,color:ly.color,on:ly.on};saveSet()};
 function renderSheet(){
   const el=$('files');
@@ -186,7 +186,7 @@ function renderSheet(){
 const findLy=el=>{const f=files.get(el.closest('[data-f]').dataset.f);const k=el.closest('[data-k]')?.dataset.k;return {f,ly:k&&[...f.layers.values()].find(l=>l.key===k)}};
 $('files').addEventListener('change',e=>{
   const {ly}=findLy(e.target);if(!ly)return;
-  if(e.target.type==='checkbox'){ly.on=e.target.checked;ly.on?ly.group.addTo(map):map.removeLayer(ly.group)}
+  if(e.target.type==='checkbox'){ly.on=e.target.checked;ly.shapes.forEach(o=>o.show(ly.on))}
   if(e.target.type==='color'){ly.color=e.target.value;restyle(ly)}
   storeLy(ly);
 });
@@ -201,7 +201,7 @@ $('files').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   const {f,ly}=findLy(b);
   if(b.hasAttribute('data-ren')){const r=await editDlg({title:'레이어 이름 바꾸기',name:ly.label,noMemo:true});if(r&&r.name){ly.label=r.name;storeLy(ly);renderSheet()}}
-  if(b.hasAttribute('data-del')&&confirmTap(b)){for(const l of f.layers.values())map.removeLayer(l.group);files.delete(f.id);await db.del('files',f.id);renderSheet();toast('도면을 삭제했어요')}
+  if(b.hasAttribute('data-del')&&confirmTap(b)){for(const l of f.layers.values())l.shapes.forEach(o=>o.remove());files.delete(f.id);await db.del('files',f.id);renderSheet();toast('도면을 삭제했어요')}
 });
 $('bFit').onclick=fitAll;
 $('bOpen').onclick=()=>$('fi').click();
@@ -248,7 +248,6 @@ $('dlgKinds').addEventListener('click',e=>{const b=e.target.closest('button');if
 /* ---------- 내 기록 (지점·사진·경로·측정) ---------- */
 const items=new Map(); // id -> item
 const itemLayers=new Map();
-const itemGroup=L.featureGroup().addTo(map);
 const urls=new Map();
 const photoURL=it=>{if(!it.photo)return it.thumb;if(!urls.has(it.id))urls.set(it.id,URL.createObjectURL(it.photo));return urls.get(it.id)};
 
@@ -283,19 +282,22 @@ function itemPopup(it){
     <div class="row"><button class="btn soft sm" data-act="edit" data-id="${it.id}">수정</button><button class="btn soft sm" data-act="del" data-id="${it.id}">삭제</button></div></div>`;
 }
 function drawItem(it){
-  if(itemLayers.has(it.id))itemGroup.removeLayer(itemLayers.get(it.id));
+  if(itemLayers.has(it.id))itemLayers.get(it.id).remove();
+  const show=ll=>popupAt(it.latlng||ll,itemPopup(it));
   let o;
-  if(it.type==='point')o=L.marker(it.latlng,{icon:L.divIcon({className:'',html:`<div class="pin" style="background:${kindColor(it.kind)}"></div>`,iconSize:[26,26],iconAnchor:[13,30]})});
-  else if(it.type==='photo')o=L.marker(it.latlng,{icon:L.divIcon({className:'',html:`<div class="ph" style="background-image:url('${it.thumb}')"></div>`,iconSize:[38,38],iconAnchor:[19,19]})});
-  else if(it.type==='area')o=L.polygon(it.latlngs,{color:'#ff9500',weight:3,fillOpacity:.2,dashArray:'6 6'});
-  else if(it.type==='line')o=L.polyline(it.latlngs,{color:'#ff9500',weight:4,dashArray:'6 6'});
-  else o=L.polyline(it.latlngs,{color:'#ff2d92',weight:4,opacity:.9});
-  o.on('click',e=>{if(mode)return;L.DomEvent.stopPropagation(e);popupAt(it.latlng||e.latlng,itemPopup(it))});
-  itemGroup.addLayer(o);itemLayers.set(it.id,o);
+  if(it.type==='point')o=map.html(it.latlng,`<div class="pinw"><div class="pin" style="background:${kindColor(it.kind)}"></div></div>`,{anchor:[.5,1],onClick:show,z:4});
+  else if(it.type==='photo')o=map.html(it.latlng,`<div class="ph" style="background-image:url('${it.thumb}')"></div>`,{onClick:show,z:4});
+  else{
+    if(it.type==='area')o=map.polygon([it.latlngs],{color:'#ff9500',weight:3,fill:.2,dash:true,z:2});
+    else if(it.type==='line')o=map.line(it.latlngs,{color:'#ff9500',weight:4,dash:true,z:2});
+    else o=map.line(it.latlngs,{color:'#ff2d92',weight:4,opacity:.9,z:2});
+    o.show(true);o.onClick(show);
+  }
+  itemLayers.set(it.id,o);
 }
 async function saveItem(it){items.set(it.id,it);drawItem(it);renderList();try{await db.put('items',it)}catch(e){toast('저장에 실패했어요: 저장 공간을 확인해 주세요',4000)}}
 async function delItem(id){
-  itemGroup.removeLayer(itemLayers.get(id));itemLayers.delete(id);items.delete(id);
+  itemLayers.get(id)?.remove();itemLayers.delete(id);items.delete(id);
   if(urls.has(id)){URL.revokeObjectURL(urls.get(id));urls.delete(id)}
   await db.del('items',id);renderList();map.closePopup();toast('삭제했어요');
 }
@@ -311,8 +313,8 @@ document.addEventListener('click',e=>{
   if(act==='del'&&confirmTap(b,'한 번 더'))delItem(id);
   if(act==='view'){$('viewImg').src=photoURL(items.get(id));$('viewer').classList.add('open')}
   if(act==='go'){const it=items.get(id);openSheet(null);setFollow(false);
-    if(it.latlng)map.setView(it.latlng,Math.max(map.getZoom(),17));else map.fitBounds(L.latLngBounds(it.latlngs),{padding:[40,40]});
-    setTimeout(()=>popupAt(it.latlng||L.latLngBounds(it.latlngs).getCenter(),itemPopup(it)),350)}
+    if(it.latlng)map.view(it.latlng,Math.max(map.zoom(),17));else map.fit(it.latlngs,50);
+    setTimeout(()=>popupAt(it.latlng||it.latlngs[Math.floor(it.latlngs.length/2)],itemPopup(it)),350)}
 });
 $('viewClose').onclick=()=>$('viewer').classList.remove('open');
 
@@ -333,17 +335,16 @@ $('filters').addEventListener('click',e=>{const b=e.target.closest('[data-flt]')
 $('tList').onclick=()=>{endMode();openSheet('list')};
 
 /* ---------- 내 위치 ---------- */
-const meIcon=L.divIcon({className:'',html:'<div class="me"><div class="cone" id="cone"></div><div class="dot"></div></div>',iconSize:[22,22],iconAnchor:[11,11]});
 let lastAlt=null,me=null,acc=null,follow=true,last=null,lastAcc=null,lastAt=0,heading=null,firstFix=true;
 function onPos(p){
   const {latitude:lat,longitude:lon,accuracy:ac}=p.coords;lastAlt=p.coords.altitude!=null?Math.round(p.coords.altitude):null;last=[lat,lon];lastAcc=ac;lastAt=Date.now();
-  if(!me){me=L.marker(last,{icon:meIcon,interactive:false,zIndexOffset:1000}).addTo(map);acc=L.circle(last,{radius:ac,color:'#2b7fff',weight:1,fillOpacity:.08,interactive:false}).addTo(map)}
-  else{me.setLatLng(last);acc.setLatLng(last).setRadius(ac)}
-  if(firstFix){firstFix=false;if(follow)map.setView(last,Math.max(map.getZoom(),16))}
-  else if(follow&&!mode)map.panTo(last,{animate:true});
+  if(!me){acc=map.circle(last,ac,{color:'#2b7fff'});me=map.html(last,'<div class="me"><div class="cone" id="cone"></div><div class="dot"></div></div>',{z:9})}
+  else{me.setPos(last);acc.setPos(last);acc.setRadius(ac)}
+  if(firstFix){firstFix=false;if(follow)map.view(last,Math.max(map.zoom(),16))}
+  else if(follow&&!mode)map.pan(last);
   applyHeading();
   $('info').innerHTML=`<b>내 위치</b> <span class="sub">오차 ±${Math.round(ac)}m</span><div class="sub">${coordTxt(lat,lon)}</div>`;
-  trackPoint(lat,lon,ac,p.timestamp);
+  if(!bgId)trackPoint(lat,lon,ac,p.timestamp);
 }
 function onErr(e){
   const m=e.code===1?'위치 권한이 꺼져 있어요. 설정 > 개인정보 보호 > 위치 서비스에서 Safari(또는 산림지도)를 "앱을 사용하는 동안"으로 바꿔주세요.':'위치를 찾는 중이에요. 하늘이 보이는 곳에서 잠시 기다려 주세요.';
@@ -353,8 +354,8 @@ if('geolocation' in navigator)navigator.geolocation.watchPosition(onPos,onErr,{e
 else onErr({code:0});
 function setFollow(v){follow=v;$('bMe').classList.toggle('on',v)}
 setFollow(true);
-map.on('dragstart',()=>setFollow(false));
-$('bMe').onclick=()=>{setFollow(true);if(last)map.setView(last,Math.max(map.getZoom(),17));else toast('아직 위치를 찾는 중이에요');keepAwake()};
+map.onDragStart(()=>setFollow(false));
+$('bMe').onclick=()=>{setFollow(true);if(last)map.view(last,Math.max(map.zoom(),17));else toast('아직 위치를 찾는 중이에요');keepAwake()};
 const freshGPS=()=>last&&Date.now()-lastAt<60000;
 
 /* 방향 */
@@ -394,7 +395,7 @@ async function addPoint(ll,ac){
   await saveItem({id:uid(),type:'point',name:r.name||`지점 ${n}`,kind:r.kind,memo:r.memo,latlng:ll,acc:ac||null,created:Date.now()});
   toast('지점을 저장했어요');
 }
-$('ptCenter').onclick=()=>{const c=map.getCenter();addPoint([c.lat,c.lng])};
+$('ptCenter').onclick=()=>{addPoint(map.center())};
 $('ptMe').onclick=()=>{if(!freshGPS()){toast('아직 내 위치를 못 찾았어요');return}addPoint(last.slice(),lastAcc)};
 
 /* ---------- 사진 ---------- */
@@ -412,7 +413,7 @@ $('fPhoto').onchange=async e=>{
     const big=await shrink(im,1600,.82).blob();const thumb=shrink(im,240,.7).url();URL.revokeObjectURL(u);
     let ll,ac=null,where;
     if(freshGPS()){ll=last.slice();ac=lastAcc;where=`내 위치 (오차 ±${Math.round(ac)}m)`}
-    else{const c=map.getCenter();ll=[c.lat,c.lng];where='GPS가 없어 지도 가운데'}
+    else{ll=map.center();where='GPS가 없어 지도 가운데'}
     const n=[...items.values()].filter(i=>i.type==='photo').length+1;
     const r=await editDlg({title:'사진 저장',name:`사진 ${n}`,kind:localStorage.getItem('lastKind')||'감염목',img:thumb,info:`${where}<br>${coordTxt(ll[0],ll[1])}`});
     if(!r)return;
@@ -422,7 +423,16 @@ $('fPhoto').onchange=async e=>{
 };
 
 /* ---------- 경로 기록 ---------- */
-let trk=null,trkLine=null,trkTimer=null,trkSaveAt=0;
+let trk=null,trkLine=null,trkTimer=null,trkSaveAt=0,bgId=null;
+// 아이폰 앱에서는 화면이 꺼져도 위치를 받는 네이티브 기능으로 기록
+async function bgStart(){
+  const BG=plug('BackgroundGeolocation');if(!BG||bgId)return;
+  try{bgId=await BG.addWatcher({backgroundMessage:'경로를 기록하고 있어요',backgroundTitle:'산림지도',requestPermissions:true,stale:false,distanceFilter:3},(loc,err)=>{
+    if(err){if(err.code==='NOT_AUTHORIZED'){toast('위치 권한을 "항상"으로 바꿔야 화면이 꺼져도 기록돼요',5000);BG.openSettings&&BG.openSettings()}return}
+    if(loc)trackPoint(loc.latitude,loc.longitude,loc.accuracy,loc.time,false,loc.altitude);
+  });$('trkNote').textContent='화면을 꺼도 계속 기록돼요.'}catch(e){bgId=null}
+}
+async function bgStop(){const BG=plug('BackgroundGeolocation');if(BG&&bgId){try{await BG.removeWatcher({id:bgId})}catch(e){}}bgId=null}
 function trackUI(){
   const on=!!trk;$('tTrack').classList.toggle('on',on);$('tTrackL').textContent=on?'기록 중':'경로 기록';
   if(!on){$('pTrack').classList.remove('open');clearInterval(trkTimer);return}
@@ -431,21 +441,21 @@ function trackUI(){
 }
 function startTrack(resume){
   trk=resume||{start:Date.now(),pts:[],dist:0};
-  trkLine=L.polyline(trk.pts.map(p=>[p[0],p[1]]),{color:'#ff2d92',weight:4}).addTo(map);
-  trackUI();$('pTrack').classList.add('open');keepAwake();
+  trkLine=map.line(trk.pts.map(p=>[p[0],p[1]]),{color:'#ff2d92',weight:4,z:5});trkLine.show(true);
+  trackUI();$('pTrack').classList.add('open');keepAwake();bgStart();
   if(!resume&&freshGPS())trackPoint(last[0],last[1],lastAcc,Date.now(),true);
 }
-function trackPoint(lat,lon,ac,t,force){
+function trackPoint(lat,lon,ac,t,force,alt=lastAlt){
   if(!trk)return;
   if(!force&&ac>35)return;                     // 너무 부정확한 위치는 버림
   const lp=trk.pts[trk.pts.length-1];
   if(lp){const d=hav(lp,[lat,lon]);if(!force&&d<Math.max(3,ac/3))return;trk.dist+=d}
-  trk.pts.push([+lat.toFixed(7),+lon.toFixed(7),Math.round(ac),t,lastAlt]);trkLine.addLatLng([lat,lon]);
+  trk.pts.push([+lat.toFixed(7),+lon.toFixed(7),Math.round(ac),t,alt==null?null:Math.round(alt)]);trkLine.add([lat,lon]);
   if(Date.now()-trkSaveAt>5000){trkSaveAt=Date.now();db.set('track',trk).catch(()=>{})}
 }
 async function stopTrack(){
-  const t=trk;trk=null;clearInterval(trkTimer);
-  if(trkLine){map.removeLayer(trkLine);trkLine=null}
+  const t=trk;trk=null;clearInterval(trkTimer);bgStop();
+  if(trkLine){trkLine.remove();trkLine=null}
   await db.set('track',null).catch(()=>{});trackUI();
   if(t.pts.length<2){toast('움직인 거리가 없어 저장하지 않았어요');return}
   const d=new Date(t.start);
@@ -458,19 +468,21 @@ $('trkHide').onclick=()=>$('pTrack').classList.remove('open');
 $('trkStop').onclick=e=>{if(confirmTap(e.currentTarget,'한 번 더 눌러 끝내기'))stopTrack()};
 
 /* ---------- 측정 ---------- */
-let msMode='line',msPts=[],msLayer=null,msVx=L.layerGroup().addTo(map);
+let msMode='line',msPts=[],msLayer=null,msVx=[];
 function drawMeasure(){
-  if(msLayer)map.removeLayer(msLayer);msVx.clearLayers();
-  msLayer=(msMode==='area'&&msPts.length>2?L.polygon(msPts,{color:'#ff9500',weight:3,fillOpacity:.2}):L.polyline(msPts,{color:'#ff9500',weight:4})).addTo(map);
-  msPts.forEach(p=>msVx.addLayer(L.marker(p,{icon:L.divIcon({className:'',html:'<div class="vx"></div>',iconSize:[14,14],iconAnchor:[7,7]}),interactive:false})));
+  if(msLayer)msLayer.remove();msVx.forEach(v=>v.remove());msVx=[];
+  msLayer=msMode==='area'&&msPts.length>2?map.polygon([msPts],{color:'#ff9500',weight:3,fill:.2,z:6}):map.line(msPts,{color:'#ff9500',weight:4,z:6});msLayer.show(true);
+  msPts.forEach(p=>msVx.push(map.html(p,'<div class="vx"></div>',{z:7})));
   const n=msPts.length;
   if(msMode==='line'){$('msOut').textContent=n<2?'지도를 눌러 점을 찍으세요':fmtLen(pathLen(msPts));$('msSub').textContent=`점 ${n}개`}
   else{$('msOut').textContent=n<3?'점을 3개 이상 찍으세요':fmtArea(areaOf(msPts));$('msSub').textContent=`점 ${n}개`+(n>2?` · 둘레 ${fmtLen(pathLen(msPts,true))}`:'')}
 }
-function clearMeasure(){msPts=[];if(msLayer){map.removeLayer(msLayer);msLayer=null}msVx.clearLayers()}
+function clearMeasure(){msPts=[];if(msLayer){msLayer.remove();msLayer=null}msVx.forEach(v=>v.remove());msVx=[]}
+let msLast=0;
+function msAdd(ll){const t=Date.now(),lp=msPts[msPts.length-1];if(lp&&t-msLast<400&&hav(lp,ll)<2)return;msLast=t;msPts.push(ll);drawMeasure()}
 $('tMeasure').onclick=()=>{if(mode==='measure'){endMode();return}startMode('measure');$('tMeasure').classList.add('on');$('pMeasure').classList.add('open');drawMeasure()};
 $('msMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;msMode=b.dataset.m;[...$('msMode').children].forEach(x=>x.classList.toggle('on',x===b));drawMeasure()});
-map.on('click',e=>{if(mode==='measure'){msPts.push([e.latlng.lat,e.latlng.lng]);drawMeasure()}});
+map.onClick(ll=>{if(mode==='measure')msAdd(ll);else map.closePopup()});
 $('msUndo').onclick=()=>{msPts.pop();drawMeasure()};
 $('msMe').onclick=()=>{if(!freshGPS()){toast('아직 내 위치를 못 찾았어요');return}msPts.push(last.slice());drawMeasure();toast(`내 위치를 점으로 추가 (오차 ±${Math.round(lastAcc)}m)`,1500)};
 $('msSave').onclick=async()=>{
@@ -504,7 +516,10 @@ function buildKML(withPhotos){
   const folders=Object.entries(groups).filter(([,v])=>v.length).map(([k,v])=>`<Folder><name>${TYPE_LABEL[k]}</name>${v.join('')}</Folder>`).join('');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>산림지도 기록 ${stamp()}</name>${styles}${folders}</Document></kml>`;
 }
+const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
 async function deliver(blob,name){
+  const FS=plug('Filesystem'),SH=plug('Share');
+  if(FS&&SH){try{const w=await FS.writeFile({path:name,data:await b64(blob),directory:'CACHE'});await SH.share({title:name,files:[w.uri]});return}catch(e){if(!/cancel/i.test(String(e&&e.message)))toast('공유 실패: '+(e&&e.message||e),4000);return}}
   const f=new File([blob],name,{type:blob.type});
   if(navigator.canShare&&navigator.canShare({files:[f]})){
     try{await navigator.share({files:[f],title:name});return}catch(e){if(e.name==='AbortError')return}
@@ -522,8 +537,21 @@ $('expKmz').onclick=async()=>{
   $('toast').style.display='none';deliver(blob,`산림기록_${stamp()}.kmz`);
 };
 
+/* ---------- 지도 겹쳐보기 (카카오: 지형도·지적편집도) ---------- */
+let ovOn={};try{ovOn=JSON.parse(localStorage.getItem('overlays')||'{}')}catch(e){}
+if(map.overlayNames.length){
+  $('ovl').innerHTML=map.overlayNames.map(n=>`<label><input type="checkbox" data-ov="${n}" ${ovOn[n]?'checked':''}>${n}</label>`).join('');
+  map.overlayNames.forEach(n=>{if(ovOn[n])map.setOverlay(n,true)});
+  $('ovl').addEventListener('change',e=>{const n=e.target.dataset.ov;ovOn[n]=e.target.checked;map.setOverlay(n,ovOn[n]);localStorage.setItem('overlays',JSON.stringify(ovOn))});
+}else $('ovl').hidden=true;
+
+/* ---------- 메뉴: 카카오 키 ---------- */
+$('mKey').onclick=()=>{$('keyBox').hidden=!$('keyBox').hidden;$('findBox').hidden=$('offBox').hidden=true;$('keyIn').value=localStorage.getItem('kakaoKey')||''};
+$('keySave').onclick=()=>{const v=$('keyIn').value.trim();if(!/^[0-9a-f]{32}$/i.test(v)){toast('키는 32자리 영문·숫자예요. 다시 확인해 주세요.');return}localStorage.setItem('kakaoKey',v);location.reload()};
+$('keyClear').onclick=()=>{localStorage.removeItem('kakaoKey');location.reload()};
+
 /* ---------- 메뉴: 좌표 찾기 ---------- */
-$('mFind').onclick=()=>{$('findBox').hidden=!$('findBox').hidden;$('offBox').hidden=true;if(!$('findBox').hidden)$('findIn').focus()};
+$('mFind').onclick=()=>{$('findBox').hidden=!$('findBox').hidden;$('offBox').hidden=$('keyBox').hidden=true;if(!$('findBox').hidden)$('findIn').focus()};
 let found=null;
 $('findGo').onclick=()=>{
   const n=($('findIn').value.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);
@@ -532,24 +560,23 @@ $('findGo').onclick=()=>{
   if(Math.abs(n[0])<=90&&Math.abs(n[1])<=180)ll=[n[0],n[1]];
   else if(n[0]>1000&&n[1]>1000)ll=from5186(n[0],n[1]);
   if(!ll||Math.abs(ll[0])>90){toast('좌표 형식을 확인해 주세요');return}
-  if(found)map.removeLayer(found);
-  found=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="found"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(map);
-  openSheet(null);setFollow(false);map.setView(ll,17);
+  if(found)found.remove();
+  found=map.html(ll,'<div class="found"></div>',{z:8});found.ll=ll;
+  openSheet(null);setFollow(false);map.view(ll,17);
   const d=last?` · 내 위치에서 ${fmtLen(hav(last,ll))}`:'';
   setTimeout(()=>popupAt(ll,`<div class="pop"><b>찾은 위치</b><div class="s">${coordTxt(ll[0],ll[1])}${d}</div><div class="row"><button class="btn soft sm" data-act="foundSave">지점으로 저장</button></div></div>`),300);
 };
-document.addEventListener('click',e=>{if(e.target.closest('[data-act=foundSave]')&&found){const p=found.getLatLng();map.closePopup();addPoint([p.lat,p.lng])}});
+document.addEventListener('click',e=>{if(e.target.closest('[data-act=foundSave]')&&found){map.closePopup();addPoint(found.ll)}});
 
 /* ---------- 메뉴: 지도 받아두기 ---------- */
 const TILE_CACHE='tiles-v1';
 function baseTemplates(){
-  const b=bases[baseNames[baseIdx]];const ls=b instanceof L.LayerGroup?b.getLayers():[b];
-  return ls.map(l=>({url:l._url,sub:l.options.subdomains,max:Math.min(l.options.maxNativeZoom||18,18)}));
+  return map.tileTemplates(baseNames[baseIdx]);
 }
 function tileList(z0,z1){
-  const out=[],bd=map.getBounds();
+  const out=[],[sw,ne]=map.viewBounds();
   for(const t of baseTemplates())for(let z=z0;z<=Math.min(z1,t.max);z++){
-    const a=map.project(bd.getNorthWest(),z).divideBy(256).floor(),b=map.project(bd.getSouthEast(),z).divideBy(256).floor();
+    const a=map.project([ne[0],sw[1]],z).divideBy(256).floor(),b=map.project([sw[0],ne[1]],z).divideBy(256).floor();
     for(let x=a.x;x<=b.x;x++)for(let y=a.y;y<=b.y;y++){
       const s=typeof t.sub==='string'?t.sub:t.sub.join('');
       out.push(L.Util.template(t.url,{x,y,z,s:s[Math.abs(x+y)%s.length]}));
@@ -558,23 +585,23 @@ function tileList(z0,z1){
   return out;
 }
 function offOptions(){
-  const z=Math.round(map.getZoom());$('offBase').textContent=baseNames[baseIdx];
+  const z=Math.round(map.zoom());$('offBase').textContent=baseNames[baseIdx];
   const opts=[[2,'보통 (지금보다 2단계 확대까지)'],[3,'자세히 (3단계)'],[4,'아주 자세히 (4단계)']];
   $('offZoom').innerHTML=opts.map(([d,l])=>`<option value="${d}">${l}</option>`).join('');
   $('offZoom').value=localStorage.getItem('offZ')||'3';offEst();
 }
 function offEst(){
-  const z=Math.round(map.getZoom()),n=tileList(Math.max(z-2,1),z+ +$('offZoom').value).length;
+  const z=Math.round(map.zoom()),n=tileList(Math.max(z-2,1),z+ +$('offZoom').value).length;
   $('offEst').textContent=`약 ${n.toLocaleString()}장, ${Math.max(1,Math.round(n*25/1024))} MB 정도`+(n>6000?' · 너무 많아요. 지도를 더 확대한 뒤 받아주세요.':'');
   $('offGo').disabled=n>6000;
 }
 $('offZoom').onchange=()=>{localStorage.setItem('offZ',$('offZoom').value);offEst()};
-$('mOffline').onclick=()=>{$('offBox').hidden=!$('offBox').hidden;$('findBox').hidden=true;if(!$('offBox').hidden)offOptions()};
+$('mOffline').onclick=()=>{$('offBox').hidden=!$('offBox').hidden;$('findBox').hidden=$('keyBox').hidden=true;if(!$('offBox').hidden)offOptions()};
 let offRun=null;
 $('offGo').onclick=async()=>{
   if(offRun){offRun.stop=true;return}
   if(!('caches' in window)){toast('이 브라우저는 지도 저장을 지원하지 않아요');return}
-  const z=Math.round(map.getZoom()),list=tileList(Math.max(z-2,1),z+ +$('offZoom').value);
+  const z=Math.round(map.zoom()),list=tileList(Math.max(z-2,1),z+ +$('offZoom').value);
   const cache=await caches.open(TILE_CACHE);offRun={stop:false};let done=0,fail=0;
   $('offProg').hidden=false;$('offGo').textContent='멈추기';keepAwake();
   const worker=async()=>{while(list.length&&!offRun.stop){const u=list.pop();
@@ -594,4 +621,4 @@ db.all('files').then(list=>{list.sort((a,b)=>a.added-b.added).forEach(r=>addFile
 db.all('items').then(list=>{list.forEach(it=>{items.set(it.id,it);drawItem(it)});renderList()}).catch(()=>renderList());
 db.get('kv','track').then(t=>{if(t&&t.pts){startTrack(t);toast('이전 경로 기록을 이어서 하고 있어요',3500)}}).catch(()=>{});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-}
+})();

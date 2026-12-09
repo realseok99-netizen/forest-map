@@ -1,0 +1,12 @@
+{
+  "appId": "com.realseok99.forestmap",
+  "appName": "산림지도",
+  "webDir": "www",
+  "server": {
+    "url": "https://realseok99-netizen.github.io/forest-map/",
+    "errorPath": "index.html"
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}

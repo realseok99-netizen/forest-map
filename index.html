@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="app.css?v=2">
+<link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
 <div id="map"></div>
@@ -73,6 +73,7 @@
 <!-- 레이어 시트 -->
 <div class="sheet" id="sheet">
   <h2>도면 레이어 <button class="btn soft sm" data-close>닫기</button></h2>
+  <div id="ovl" class="ovl"></div>
   <div id="files"></div>
 </div>
 
@@ -93,6 +94,13 @@
   <div class="mgrid">
     <button class="btn soft" id="mFind">좌표로 위치 찾기</button>
     <button class="btn soft" id="mOffline">지도 받아두기</button>
+    <button class="btn soft" id="mKey">카카오 키 설정</button>
+  </div>
+  <div id="keyBox" class="box" hidden>
+    <b>카카오 JavaScript 키</b>
+    <div class="sub2">카카오 개발자 사이트의 앱 키 중 JavaScript 키를 붙여넣으세요. 저장하면 앱을 다시 불러와요.</div>
+    <input id="keyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: 0a1b2c3d...">
+    <div class="row2"><button class="btn dark" id="keySave">저장</button><button class="btn soft" id="keyClear">기본값으로</button></div>
   </div>
   <div id="offBox" class="box" hidden>
     <b>현재 화면의 지도를 휴대폰에 저장</b>
@@ -111,9 +119,10 @@
   <div class="box">
     <b>사용 안내</b>
     <ul class="help">
-      <li>Safari 공유 버튼 → <b>홈 화면에 추가</b>로 설치하면 앱처럼 열리고 기록이 안전하게 보관돼요.</li>
+      <li class="webonly">Safari 공유 버튼 → <b>홈 화면에 추가</b>로 설치하면 앱처럼 열리고 기록이 안전하게 보관돼요.</li>
       <li>기록은 이 휴대폰 안에만 저장돼요. 중요한 기록은 <b>기록 목록 → 내보내기</b>로 자주 백업하세요.</li>
-      <li>경로 기록은 화면이 켜져 있을 때만 돼요. 앱이 화면 꺼짐을 막아줘요.</li>
+      <li class="webonly">경로 기록은 화면이 켜져 있을 때만 돼요. 앱이 화면 꺼짐을 막아줘요.</li>
+      <li class="nativeonly">경로 기록 중에는 화면을 꺼도 계속 기록돼요. 처음에 위치 권한을 <b>항상 허용</b>으로 해주세요.</li>
     </ul>
     <div class="sub2" id="storeInfo"></div>
   </div>
@@ -135,6 +144,8 @@
 
 <script src="lib/leaflet.js"></script>
 <script src="lib/jszip.min.js"></script>
-<script src="app.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="maps.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

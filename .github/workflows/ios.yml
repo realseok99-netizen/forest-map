@@ -1,0 +1,78 @@
+name: 아이폰 앱 빌드
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ios
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      HAS_SIGNING: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 의존성 설치
+        run: npm ci
+      - name: 웹 파일 준비
+        run: npm run www
+      - name: iOS 프로젝트 만들기
+        run: |
+          npx cap add ios --packagemanager SPM
+          PL=ios/App/App/Info.plist
+          B=/usr/libexec/PlistBuddy
+          $B -c "Set :CFBundleDisplayName 산림지도" $PL || $B -c "Add :CFBundleDisplayName string 산림지도" $PL
+          $B -c "Add :NSLocationWhenInUseUsageDescription string 지도에 내 위치를 보여주고 경로를 기록하는 데 사용해요." $PL
+          $B -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string 화면이 꺼져 있어도 이동 경로를 계속 기록하는 데 사용해요." $PL
+          $B -c "Add :NSCameraUsageDescription string 현장 사진을 찍어 위치와 함께 저장해요." $PL
+          $B -c "Add :NSPhotoLibraryUsageDescription string 사진을 골라 기록에 붙여요." $PL
+          $B -c "Add :UIBackgroundModes array" $PL
+          $B -c "Add :UIBackgroundModes:0 string location" $PL
+          $B -c "Add :ITSAppUsesNonExemptEncryption bool false" $PL
+          $B -c "Add :UIFileSharingEnabled bool true" $PL
+          $B -c "Add :LSSupportsOpeningDocumentsInPlace bool true" $PL
+          cp icon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          npx cap sync ios
+      - name: 빌드 확인 (서명 없이, 시뮬레이터)
+        if: env.HAS_SIGNING != 'true'
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -30
+          test ${PIPESTATUS[0]} -eq 0
+      - name: 서명해서 TestFlight에 올리기
+        if: env.HAS_SIGNING == 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          KEY=$RUNNER_TEMP/AuthKey.p8
+          printf '%s' "$ASC_KEY_P8" > $KEY
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/App.xcarchive archive \
+            $AUTH DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic \
+            PRODUCT_BUNDLE_IDENTIFIER=com.realseok99.forestmap \
+            MARKETING_VERSION=1.0.0 CURRENT_PROJECT_VERSION=${{ github.run_number }} | tail -40
+          test ${PIPESTATUS[0]} -eq 0
+          cat > $RUNNER_TEMP/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive \
+            -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/out $AUTH | tail -40
+          test ${PIPESTATUS[0]} -eq 0
+          rm -f $KEY
