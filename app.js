@@ -308,15 +308,16 @@ async function editItem(id){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
-  const id=b.dataset.id,act=b.dataset.act;
+  const id=b.dataset.id,act=b.dataset.act;if(act==='foundSave')return;e.stopPropagation();
   if(act==='edit')editItem(id);
   if(act==='del'&&confirmTap(b,'한 번 더'))delItem(id);
-  if(act==='view'){$('viewImg').src=photoURL(items.get(id));$('viewer').classList.add('open')}
+  if(act==='view'){$('viewImg').src=photoURL(items.get(id));$('viewDel').dataset.id=id;$('viewer').classList.add('open')}
   if(act==='go'){const it=items.get(id);openSheet(null);setFollow(false);
     if(it.latlng)map.view(it.latlng,Math.max(map.zoom(),17));else map.fit(it.latlngs,50);
     setTimeout(()=>popupAt(it.latlng||it.latlngs[Math.floor(it.latlngs.length/2)],itemPopup(it)),350)}
-});
+},true);
 $('viewClose').onclick=()=>$('viewer').classList.remove('open');
+$('viewDel').onclick=e=>{if(!confirmTap(e.currentTarget,'한 번 더 누르면 삭제'))return;$('viewer').classList.remove('open');delItem(e.currentTarget.dataset.id)};
 
 /* 기록 목록 */
 let filter='all';
@@ -328,7 +329,7 @@ function renderList(){
     const bg=it.type==='photo'?`background-image:url('${it.thumb}')`:`background:${it.type==='point'?kindColor(it.kind):it.type==='track'?'#ff2d92':'#ff9500'}`;
     return `<div class="item"><div class="ic" style="${bg}">${it.type==='photo'?'':TYPE_LABEL[it.type][0]}</div>
       <div class="tx"><b>${esc(it.name)}</b><span>${TYPE_LABEL[it.type]} · ${esc(itemSummary(it))} · ${fmtTime(it.created)}</span></div>
-      <button class="btn soft sm" data-act="go" data-id="${it.id}">보기</button></div>`}).join('')
+      <button class="btn soft sm" data-act="go" data-id="${it.id}">보기</button><button class="btn soft sm" data-act="del" data-id="${it.id}">삭제</button></div>`}).join('')
     :'<p class="empty">아직 기록이 없어요. 아래 도구로 지점, 사진, 경로, 측정을 남겨보세요.</p>';
 }
 $('filters').addEventListener('click',e=>{const b=e.target.closest('[data-flt]');if(b){filter=b.dataset.flt;renderList()}});
@@ -355,19 +356,22 @@ else onErr({code:0});
 function setFollow(v){follow=v;$('bMe').classList.toggle('on',v)}
 setFollow(true);
 map.onDragStart(()=>setFollow(false));
-$('bMe').onclick=()=>{setFollow(true);if(last)map.view(last,Math.max(map.zoom(),17));else toast('아직 위치를 찾는 중이에요');keepAwake()};
+$('bMe').onclick=()=>{if(follow){setFollow(false);toast('내 위치 따라가기를 껐어요');return}setFollow(true);if(last)map.view(last,Math.max(map.zoom(),17));else toast('아직 위치를 찾는 중이에요');keepAwake()};
 const freshGPS=()=>last&&Date.now()-lastAt<60000;
 
 /* 방향 */
 function applyHeading(){const c=document.getElementById('cone');if(!c)return;if(heading==null){c.style.display='none';return}c.style.display='block';c.style.transform=`rotate(${heading}deg)`}
 function onOri(e){let h=e.webkitCompassHeading;if(h==null&&e.absolute&&e.alpha!=null)h=360-e.alpha;if(h==null)return;heading=(h+(screen.orientation?.angle||window.orientation||0)+360)%360;applyHeading()}
+let compassOn=false;
 $('bCompass').onclick=async()=>{
+  if(compassOn){compassOn=false;window.removeEventListener('deviceorientation',onOri,true);window.removeEventListener('deviceorientationabsolute',onOri,true);
+    heading=null;applyHeading();$('bCompass').classList.remove('on');toast('방향 표시를 껐어요');return}
   try{
     if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
       const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){toast('방향 권한이 거부됐어요');return}
     }
     window.addEventListener('deviceorientation',onOri,true);window.addEventListener('deviceorientationabsolute',onOri,true);
-    $('bCompass').classList.add('on');toast('휴대폰이 향한 방향을 파란 부채꼴로 보여줘요');
+    compassOn=true;$('bCompass').classList.add('on');toast('휴대폰이 향한 방향을 파란 부채꼴로 보여줘요');
   }catch(err){toast('이 기기에서는 방향을 쓸 수 없어요')}
 };
 
@@ -566,7 +570,7 @@ $('findGo').onclick=()=>{
   const d=last?` · 내 위치에서 ${fmtLen(hav(last,ll))}`:'';
   setTimeout(()=>popupAt(ll,`<div class="pop"><b>찾은 위치</b><div class="s">${coordTxt(ll[0],ll[1])}${d}</div><div class="row"><button class="btn soft sm" data-act="foundSave">지점으로 저장</button></div></div>`),300);
 };
-document.addEventListener('click',e=>{if(e.target.closest('[data-act=foundSave]')&&found){map.closePopup();addPoint(found.ll)}});
+document.addEventListener('click',e=>{if(e.target.closest('[data-act=foundSave]')&&found){e.stopPropagation();map.closePopup();addPoint(found.ll)}},true);
 
 /* ---------- 메뉴: 지도 받아두기 ---------- */
 const TILE_CACHE='tiles-v1';

@@ -140,3 +140,6 @@ button{font:inherit;color:inherit}
 .m-kakao .leaflet-top.leaflet-left{display:none}
 .nativeonly{display:none}.native .nativeonly{display:list-item}.native .webonly{display:none}
 .kpop{width:240px}
+
+.viewer #viewDel{right:auto;left:12px;color:#b00}
+.item .btn+.btn{margin-left:6px}
